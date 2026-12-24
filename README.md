@@ -16,7 +16,7 @@ AdventurePilot `dev` is an orphan prebuilt. This fork tracks `dev-src`, the same
 ## Current status
 
 - `x-branding`: OpenRivian logo on the startup spinner. This is the first feature merged into `dev`.
-- `x-tailscale`: Tailscale installed under `/data/tailscale`, with a QR login on the comma screen. This merges after branding.
+- `x-tailscale`: Tailscale installed under `/data/tailscale`, with a QR login on the comma screen. A second mode accepts a control plane URL and auth token, for Tailscale or Headscale. This merges after branding.
 - Still archived, not yet ported: dashboard, MQTT, web HUD, CAN debug tools, and crawl.
 
 JetLink comes from AdventurePilot `dev-src` (JetLink 0.11.1). The older fork JetLink 0.9 port is archived and is not being carried forward.

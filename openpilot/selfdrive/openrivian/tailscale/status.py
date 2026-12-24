@@ -30,6 +30,16 @@ def read_status(run=subprocess.run) -> dict:
   }
 
 
+def valid_control_plane(url: str) -> bool:
+  url = url.strip()
+  return url.startswith("https://") and " " not in url and len(url) < 200
+
+
+def valid_token(token: str) -> bool:
+  token = token.strip()
+  return 8 <= len(token) <= 200 and all(ch.isalnum() or ch in "-_" for ch in token)
+
+
 def login_url(status: dict | None = None) -> str:
   status = read_status() if status is None else status
   if status.get("BackendState") == "Running":

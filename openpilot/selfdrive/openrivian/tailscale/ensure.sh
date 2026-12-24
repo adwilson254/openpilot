@@ -41,9 +41,15 @@ if ! pgrep -f "$ROOT/bin/tailscaled" >/dev/null; then
   sleep 2
 fi
 # Ordinary OpenSSH stays in use. Do not change DNS, routes, or enable Tailscale SSH.
-sudo -n "$ROOT/bin/tailscale" --socket="$SOCK" up --accept-dns=false --accept-routes=false --ssh=false --timeout=20s >/data/tailscale/up.log 2>&1 || true
+# A saved control plane is reused. The auth key is only present during a manual login.
+args=(--socket="$SOCK" up --accept-dns=false --accept-routes=false --ssh=false --timeout=20s)
+if [ -s "$ROOT/login_server" ]; then
+  args+=(--login-server="$(tr -d '\r\n' < "$ROOT/login_server")")
+fi
+sudo -n "$ROOT/bin/tailscale" "${args[@]}" >/data/tailscale/up.log 2>&1 || true
 EOF
 chmod 0755 "$ROOT/start.sh"
+install -m 0755 "$(dirname "$0")/login.sh" "$ROOT/login.sh"
 
 # Keep the boot hook outside the openpilot checkout so it survives branch switches.
 if [ -f /data/continue.sh ] && ! grep -q '/data/tailscale/start.sh' /data/continue.sh; then

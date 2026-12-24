@@ -1,16 +1,24 @@
+import os
+import subprocess
 import time
+from pathlib import Path
 
 import raylib_nb as rl
 
 from openpilot.common.qrcode import make_texture
-from openpilot.selfdrive.openrivian.tailscale.status import login_url, read_status
+from openpilot.selfdrive.openrivian.tailscale.status import login_url, read_status, valid_control_plane, valid_token
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import FontWeight, gui_app
-from openpilot.system.ui.widgets import Widget
+from openpilot.system.ui.widgets import DialogResult, Widget
+from openpilot.system.ui.widgets.button import Button
+from openpilot.system.ui.widgets.keyboard import Keyboard
+
+ROOT = Path("/data/tailscale")
+LOGIN_SH = ROOT / "login.sh"
 
 
 class TailscaleLogin(Widget):
-  """Offroad QR login for Tailscale. Hidden once the comma is on the tailnet."""
+  """Offroad login. QR is the default. A second mode accepts a control plane and token."""
 
   POLL_S = 2.0
 
@@ -20,6 +28,15 @@ class TailscaleLogin(Widget):
     self._texture: rl.Texture | None = None
     self._last_poll = 0.0
     self._shown = False
+    self._manual = False
+    self._server = ""
+    self._token = ""
+    self._message = ""
+    self._keyboard = Keyboard(min_text_size=1, password_mode=False)
+    self._mode_btn = Button("Control plane and token", self._toggle_mode)
+    self._server_btn = Button("Control plane", self._edit_server)
+    self._token_btn = Button("Token", self._edit_token)
+    self._connect_btn = Button("Connect", self._connect)
 
   def tick(self) -> None:
     now = time.monotonic()
@@ -27,10 +44,11 @@ class TailscaleLogin(Widget):
       self._last_poll = now
       self._refresh()
 
-    if self._url and not ui_state.started and not self._shown:
+    needs_login = (not ui_state.started) and read_status().get("BackendState") != "Running" and LOGIN_SH.is_file()
+    if needs_login and not self._shown:
       gui_app.push_widget(self)
       self._shown = True
-    elif self._shown and (ui_state.started or not self._url):
+    elif self._shown and not needs_login:
       gui_app.pop_widget()
       self._shown = False
 
@@ -45,15 +63,90 @@ class TailscaleLogin(Widget):
     if url:
       self._texture = make_texture(url)
 
+  def _toggle_mode(self) -> None:
+    self._manual = not self._manual
+    self._message = ""
+    self._mode_btn.set_text("Use QR login" if self._manual else "Control plane and token")
+
+  def _edit_server(self) -> None:
+    self._open_keyboard("Control plane URL", self._server, self._save_server, password=False)
+
+  def _edit_token(self) -> None:
+    self._open_keyboard("Auth token", self._token, self._save_token, password=True)
+
+  def _open_keyboard(self, title: str, current: str, save, password: bool) -> None:
+    self._keyboard.reset()
+    self._keyboard.set_title(title)
+    self._keyboard.set_text(current)
+    self._keyboard._password_mode = password
+
+    def done(result: DialogResult) -> None:
+      if result == DialogResult.CONFIRM:
+        save(self._keyboard.text.strip())
+
+    self._keyboard.set_callback(done)
+    gui_app.push_widget(self._keyboard)
+
+  def _save_server(self, value: str) -> None:
+    self._server = value
+    self._message = "" if valid_control_plane(value) else "Control plane must be an https URL"
+
+  def _save_token(self, value: str) -> None:
+    self._token = value
+    self._message = "" if valid_token(value) else "Token format is not valid"
+
+  def _connect(self) -> None:
+    if not valid_control_plane(self._server):
+      self._message = "Control plane must be an https URL"
+      return
+    if not valid_token(self._token):
+      self._message = "Token format is not valid"
+      return
+    try:
+      ROOT.mkdir(parents=True, exist_ok=True)
+      server_path = ROOT / "login_server"
+      key_path = ROOT / "auth_key"
+      server_path.write_text(self._server.strip() + "\n")
+      key_path.write_text(self._token.strip() + "\n")
+      os.chmod(key_path, 0o600)
+      subprocess.Popen(["bash", str(LOGIN_SH)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+      self._token = ""
+      self._message = "Connecting with the control plane and token"
+    except OSError:
+      self._message = "Could not start Tailscale login"
+
   def _render(self, rect: rl.Rectangle) -> None:
     rl.clear_background(rl.Color(18, 21, 19, 255))
     title = gui_app.font(FontWeight.BOLD)
     body = gui_app.font(FontWeight.NORMAL)
-    rl.draw_text_ex(title, "Sign in to Tailscale", rl.Vector2(rect.x + 48, rect.y + 36), 48, 0, rl.WHITE)
-    rl.draw_text_ex(body, "Scan with your phone, then approve this comma.", rl.Vector2(rect.x + 48, rect.y + 100), 32, 0, rl.WHITE)
+    rl.draw_text_ex(title, "Sign in to Tailscale", rl.Vector2(rect.x + 36, rect.y + 24), 40, 0, rl.WHITE)
+
+    mode_rect = rl.Rectangle(rect.x + 36, rect.y + 80, min(520, rect.width - 72), 64)
+    self._mode_btn.render(mode_rect)
+
+    if self._manual:
+      self._render_manual(rect, body)
+    else:
+      self._render_qr(rect, body)
+
+  def _render_qr(self, rect: rl.Rectangle, body) -> None:
+    rl.draw_text_ex(body, "Scan with your phone, then approve this comma.", rl.Vector2(rect.x + 36, rect.y + 160), 28, 0, rl.WHITE)
     if self._texture:
-      size = min(rect.height - 180, rect.width * 0.42)
-      qr = rl.Rectangle(rect.x + rect.width - size - 48, rect.y + 150, size, size)
+      size = min(rect.height - 220, rect.width * 0.42)
+      qr = rl.Rectangle(rect.x + rect.width - size - 36, rect.y + 150, size, size)
       source = rl.Rectangle(0, 0, self._texture.width, self._texture.height)
       rl.draw_texture_pro(self._texture, source, qr, rl.Vector2(0, 0), 0, rl.WHITE)
-    rl.draw_text_ex(body, self._url, rl.Vector2(rect.x + 48, rect.y + rect.height - 64), 24, 0, rl.WHITE)
+    if self._url:
+      rl.draw_text_ex(body, self._url, rl.Vector2(rect.x + 36, rect.y + rect.height - 48), 22, 0, rl.WHITE)
+
+  def _render_manual(self, rect: rl.Rectangle, body) -> None:
+    rl.draw_text_ex(body, "Copy the control plane and token from your phone, then enter them here.",
+                    rl.Vector2(rect.x + 36, rect.y + 160), 26, 0, rl.WHITE)
+    width = min(640, rect.width - 72)
+    self._server_btn.set_text(self._server or "Control plane")
+    self._token_btn.set_text("Token saved" if self._token else "Token")
+    self._server_btn.render(rl.Rectangle(rect.x + 36, rect.y + 210, width, 64))
+    self._token_btn.render(rl.Rectangle(rect.x + 36, rect.y + 286, width, 64))
+    self._connect_btn.render(rl.Rectangle(rect.x + 36, rect.y + 362, width, 64))
+    if self._message:
+      rl.draw_text_ex(body, self._message, rl.Vector2(rect.x + 36, rect.y + 440), 24, 0, rl.WHITE)
