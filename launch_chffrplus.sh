@@ -82,6 +82,9 @@ function launch {
   if [ -f /AGNOS ]; then
     # with Jetlink on, draw nothing from its USB-C port from boot (jetlink docs/porting.md)
     sudo -n bash jetlink/comma/jetlink-root.sh boot /data/params/d/JetlinkLink &
+    if [ -x openpilot/selfdrive/openrivian/tailscale/ensure.sh ]; then
+      bash openpilot/selfdrive/openrivian/tailscale/ensure.sh >> /tmp/tailscale-ensure.log 2>&1 &
+    fi
     agnos_init
   fi
 
