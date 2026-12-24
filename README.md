@@ -6,15 +6,22 @@ This fork adds Rivian companion software on top of AdventurePilot. `dev` is not 
 
 ## Branch topology
 
-- `dev-clean`: AdventurePilot `dev-src`, the source branch behind the installable AdventurePilot `dev` prebuilt, plus this fork's sync workflow and this README. The nightly workflow fast-forwards or reapplies that overlay when `dev-src` moves. Active OpenRivian work is built from this branch.
-- `dev`: The branch for the comma. It is built from `dev-clean` by GitHub Actions. While `dev` has no OpenRivian additions beyond `dev-clean`, the nightly sync fast-forwards `dev` to `dev-clean`. After additions land, `dev` is rebuilt from those additions instead of tracking the upstream prebuilt.
+- `dev-clean`: AdventurePilot `dev-src`, the source branch behind the installable AdventurePilot `dev` prebuilt, plus this fork's sync workflow and this README. Feature commits do not land here. The nightly workflow reapplies this overlay when `dev-src` moves.
+- `x-*`: Feature branches, each cut from the current `dev-clean`. The `x-` prefix sorts them after the main branches and immediately before the archived `z-*` branches. Merge order is `x-branding`, then `x-tailscale`.
+- `dev`: The branch for the comma. GitHub Actions rebuilds it from `dev-clean`, then merges the `x-*` branches in that order.
 - `z-*`: Archived fork branches. They stay available and sort last in the branch switcher. They are not the development base.
 
 AdventurePilot `dev` is an orphan prebuilt. This fork tracks `dev-src`, the same way the old `clean` branch tracked AdventurePilot `stg-src`.
 
 ## Current status
 
-The OpenRivian dashboard, MQTT, web HUD, CAN debug tools, and crawl work are still on the archived `z-*` branches. They have not been ported onto `dev-clean` yet. JetLink comes from AdventurePilot `dev-src` (JetLink 0.11.1). The older fork JetLink 0.9 port is archived and is not being carried forward.
+- `x-branding`: OpenRivian logo on the startup spinner. This is the first feature merged into `dev`.
+- `x-tailscale`: Tailscale installed under `/data/tailscale`, with a QR login on the comma screen. This merges after branding.
+- Still archived, not yet ported: dashboard, MQTT, web HUD, CAN debug tools, and crawl.
+
+JetLink comes from AdventurePilot `dev-src` (JetLink 0.11.1). The older fork JetLink 0.9 port is archived and is not being carried forward.
+
+To add another feature, branch from `dev-clean`, name it `x-<feature>`, and add that branch to the merge list in `.github/workflows/sync_dev_clean.yml` in the order it should land.
 
 ## Previous clean workflow
 
