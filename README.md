@@ -1,5 +1,31 @@
 ![](https://user-images.githubusercontent.com/47793918/233812617-beab2e71-57b9-479e-8bff-c3931347ca40.png)
 
+# OpenRivian
+
+This fork adds Rivian companion software on top of AdventurePilot. `dev` is not a direct copy of the AdventurePilot prebuilt.
+
+## Branch topology
+
+- `dev-clean`: AdventurePilot `dev-src`, the source branch behind the installable AdventurePilot `dev` prebuilt, plus this fork's sync workflow and this README. The nightly workflow fast-forwards or reapplies that overlay when `dev-src` moves. Active OpenRivian work is built from this branch.
+- `dev`: The branch for the comma. It is built from `dev-clean` by GitHub Actions. While `dev` has no OpenRivian additions beyond `dev-clean`, the nightly sync fast-forwards `dev` to `dev-clean`. After additions land, `dev` is rebuilt from those additions instead of tracking the upstream prebuilt.
+- `z-*`: Archived fork branches. They stay available and sort last in the branch switcher. They are not the development base.
+
+AdventurePilot `dev` is an orphan prebuilt. This fork tracks `dev-src`, the same way the old `clean` branch tracked AdventurePilot `stg-src`.
+
+## Current status
+
+The OpenRivian dashboard, MQTT, web HUD, CAN debug tools, and crawl work are still on the archived `z-*` branches. They have not been ported onto `dev-clean` yet. JetLink comes from AdventurePilot `dev-src` (JetLink 0.11.1). The older fork JetLink 0.9 port is archived and is not being carried forward.
+
+## Previous clean workflow
+
+The old layout was:
+
+1. `clean` mirrored AdventurePilot `stg-src`.
+2. Feature branches (`api`, `mqtt`, `web-dashboard`) were tested, merged into `dev-test`, and promoted to `dev` after approval.
+3. `dev` was the branch in the car.
+
+That `stg-src` sync is retired. The same split remains: a clean upstream branch, GitHub Actions that apply this fork's changes, and a `dev` branch produced by those Actions.
+
 ## 🌞 What is sunnypilot?
 [sunnypilot](https://github.com/sunnyhaibin/sunnypilot) is a fork of comma.ai's openpilot, an open source driver assistance system. sunnypilot offers the user a unique driving experience for over 300+ supported car makes and models with modified behaviors of driving assist engagements. sunnypilot complies with comma.ai's safety rules as accurately as possible.
 

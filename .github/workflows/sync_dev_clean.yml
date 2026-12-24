@@ -1,0 +1,78 @@
+name: Sync dev-clean and build dev
+
+# dev-clean tracks AdventurePilot dev-src, the source branch behind the
+# installable AdventurePilot dev prebuilt. The prebuilt itself is an orphan
+# commit and is not a base for this fork.
+#
+# This workflow keeps dev-clean on dev-src while preserving this fork's
+# workflow and README. While dev has no OpenRivian additions beyond dev-clean,
+# a successful sync fast-forwards dev to dev-clean. Once additions land, dev
+# is rebuilt by the feature promotion workflow instead.
+#
+# Schedule runs only from the default branch, dev. This file has to live there.
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+jobs:
+  sync_and_build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout dev-clean
+        uses: actions/checkout@v4
+        with:
+          ref: dev-clean
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Setup Git user
+        run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+
+      - name: Fetch AdventurePilot dev-src
+        run: |
+          git remote add upstream https://github.com/AdventurePilotDev/AdventurePilot.git
+          git fetch --no-tags upstream dev-src
+
+      - name: Sync dev-clean to dev-src
+        id: sync
+        run: |
+          set -euo pipefail
+          git checkout dev-clean
+          upstream=$(git rev-parse upstream/dev-src)
+          short=$(git rev-parse --short "$upstream")
+          overlay=$(git rev-parse HEAD)
+
+          if git merge-base --is-ancestor "$upstream" HEAD; then
+            echo "dev-clean already contains AdventurePilot dev-src $short"
+            echo "synced=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git checkout -B dev-clean "$upstream"
+          # Keep the fork overlay. A fast-forward to dev-src would drop it.
+          git checkout "$overlay" -- .github/workflows/sync_dev_clean.yml README.md
+          if git diff --quiet "$upstream" -- .github/workflows/sync_dev_clean.yml README.md; then
+            echo "dev-clean matches dev-src $short"
+          else
+            git commit -m "nightly: sync AdventurePilot dev-src ($short)"
+          fi
+          git push --no-verify origin dev-clean
+          echo "synced=true" >> "$GITHUB_OUTPUT"
+
+      - name: Fast-forward dev when it has no additions yet
+        if: steps.sync.outputs.synced == 'true'
+        run: |
+          set -euo pipefail
+          git fetch origin dev dev-clean
+          if git merge-base --is-ancestor origin/dev origin/dev-clean; then
+            git push --no-verify origin origin/dev-clean:dev
+            echo "dev fast-forwarded to dev-clean"
+          else
+            echo "dev has commits that are not on dev-clean; leaving dev unchanged"
+          fi
