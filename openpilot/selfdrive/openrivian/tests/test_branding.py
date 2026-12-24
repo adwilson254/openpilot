@@ -12,4 +12,6 @@ def test_spinner_uses_openrivian_logo():
 def test_openrivian_logo_is_present():
   logo = ROOT / "openpilot/selfdrive/assets/images/openrivian_logo.png"
   assert logo.is_file()
-  assert logo.stat().st_size > 1000
+  data = logo.read_bytes()
+  assert len(data) > 1000
+  assert data[:3] == b'\xff\xd8\xff'
