@@ -136,7 +136,7 @@ class TailscaleLogin(Widget):
   def _render_qr(self, rect: rl.Rectangle, body, compact: bool, pad: int, top: float) -> None:
     qr_size = 118 if compact else min(rect.height - 220, rect.width * 0.42)
     text_width = rect.width - qr_size - 3 * pad
-    hint = "Scan with your phone, then approve this comma."
+    hint = "Scan to approve" if compact else "Scan with your phone, then approve this comma."
     rl.draw_text_ex(body, hint, rl.Vector2(rect.x + pad, top), 18 if compact else 28, 0, rl.WHITE)
     if self._url:
       shown = self._url if len(self._url) < 34 or not compact else self._url[:31] + "..."
