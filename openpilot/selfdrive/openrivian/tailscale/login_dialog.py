@@ -12,6 +12,7 @@ from openpilot.system.ui.lib.application import FontWeight, gui_app
 from openpilot.system.ui.widgets import DialogResult, Widget
 from openpilot.system.ui.widgets.button import Button
 from openpilot.system.ui.widgets.keyboard import Keyboard
+from openpilot.system.ui.widgets.label import UnifiedLabel
 
 ROOT = Path("/data/tailscale")
 LOGIN_SH = ROOT / "login.sh"
@@ -37,6 +38,10 @@ class TailscaleLogin(Widget):
     self._server_btn = Button("Control plane", self._edit_server, font_size=22)
     self._token_btn = Button("Token", self._edit_token, font_size=22)
     self._connect_btn = Button("Connect", self._connect, font_size=22)
+    self._qr_label = UnifiedLabel("sign in to\ntailscale", font_size=48, font_weight=FontWeight.BOLD,
+                                  text_color=rl.Color(255, 255, 255, int(255 * 0.9)), line_height=0.8)
+    self._qr_hint = UnifiedLabel("scan with your phone", font_size=28, font_weight=FontWeight.NORMAL,
+                                 text_color=rl.Color(255, 255, 255, int(255 * 0.55)), line_height=0.9)
 
   def tick(self) -> None:
     now = time.monotonic()
@@ -61,7 +66,8 @@ class TailscaleLogin(Widget):
       self._texture = None
     self._url = url
     if url:
-      self._texture = make_texture(url)
+      # Comma four QR screens use the inverted texture: light modules on black.
+      self._texture = make_texture(url, inverted=True)
 
   def _toggle_mode(self) -> None:
     self._manual = not self._manual
@@ -116,48 +122,45 @@ class TailscaleLogin(Widget):
       self._message = "Could not start Tailscale login"
 
   def _render(self, rect: rl.Rectangle) -> None:
-    rl.clear_background(rl.Color(18, 21, 19, 255))
-    title = gui_app.font(FontWeight.BOLD)
-    body = gui_app.font(FontWeight.NORMAL)
-    compact = rect.height < 400
-    pad = 16 if compact else 36
-    title_size = 26 if compact else 40
-    rl.draw_text_ex(title, "Sign in to Tailscale", rl.Vector2(rect.x + pad, rect.y + 10), title_size, 0, rl.WHITE)
-
-    btn_h = 36 if compact else 64
-    mode_y = rect.y + (42 if compact else 80)
-    self._mode_btn.render(rl.Rectangle(rect.x + pad, mode_y, rect.width - 2 * pad, btn_h))
-
+    # Match the comma four pairing screens: black field, inverted QR, label beside it.
+    rl.draw_rectangle_rec(rect, rl.BLACK)
     if self._manual:
-      self._render_manual(rect, body, compact, pad, mode_y + btn_h + 8)
+      self._render_manual(rect)
     else:
-      self._render_qr(rect, body, compact, pad, mode_y + btn_h + 8)
+      self._render_qr(rect)
 
-  def _render_qr(self, rect: rl.Rectangle, body, compact: bool, pad: int, top: float) -> None:
-    qr_size = 118 if compact else min(rect.height - 220, rect.width * 0.42)
-    text_width = rect.width - qr_size - 3 * pad
-    hint = "Scan to approve" if compact else "Scan with your phone, then approve this comma."
-    rl.draw_text_ex(body, hint, rl.Vector2(rect.x + pad, top), 18 if compact else 28, 0, rl.WHITE)
-    if self._url:
-      shown = self._url if len(self._url) < 34 or not compact else self._url[:31] + "..."
-      rl.draw_text_ex(body, shown, rl.Vector2(rect.x + pad, top + (28 if compact else 48)), 16 if compact else 22, 0, rl.WHITE)
+  def _render_qr(self, rect: rl.Rectangle) -> None:
     if self._texture:
-      qr = rl.Rectangle(rect.x + rect.width - qr_size - pad, top, qr_size, qr_size)
-      source = rl.Rectangle(0, 0, self._texture.width, self._texture.height)
-      rl.draw_texture_pro(self._texture, source, qr, rl.Vector2(0, 0), 0, rl.WHITE)
+      scale = rect.height / self._texture.height
+      pos = rl.Vector2(round(rect.x + 8), round(rect.y))
+      rl.draw_texture_ex(self._texture, pos, 0.0, scale, rl.WHITE)
+      label_x = rect.x + 8 + rect.height + 24
+    else:
+      label_x = rect.x + 24
+      error_font = gui_app.font(FontWeight.BOLD)
+      rl.draw_text_ex(error_font, "waiting for login QR", rl.Vector2(rect.x + 24, rect.y + rect.height / 2 - 16), 28, 0, rl.WHITE)
 
-  def _render_manual(self, rect: rl.Rectangle, body, compact: bool, pad: int, top: float) -> None:
-    if not compact:
-      rl.draw_text_ex(body, "Copy the control plane and token from your phone, then enter them here.",
-                      rl.Vector2(rect.x + pad, top), 26, 0, rl.WHITE)
-      top += 40
+    label_width = int(rect.x + rect.width - label_x - 16)
+    self._qr_label.set_max_width(label_width)
+    self._qr_label.set_position(label_x, rect.y + 16)
+    self._qr_label.render()
+    self._qr_hint.set_max_width(label_width)
+    self._qr_hint.set_position(label_x, rect.y + 118)
+    self._qr_hint.render()
+    self._mode_btn.render(rl.Rectangle(label_x, rect.y + rect.height - 48, max(160, label_width), 36))
+
+  def _render_manual(self, rect: rl.Rectangle) -> None:
+    body = gui_app.font(FontWeight.NORMAL)
+    pad = 16
+    self._mode_btn.render(rl.Rectangle(rect.x + pad, rect.y + 12, rect.width - 2 * pad, 40))
+    top = rect.y + 60
     width = rect.width - 2 * pad
-    btn_h = 34 if compact else 64
-    gap = 6 if compact else 12
+    btn_h = 40
+    gap = 8
     self._server_btn.set_text(self._server or "Control plane")
     self._token_btn.set_text("Token entered" if self._token else "Token")
     self._server_btn.render(rl.Rectangle(rect.x + pad, top, width, btn_h))
     self._token_btn.render(rl.Rectangle(rect.x + pad, top + btn_h + gap, width, btn_h))
     self._connect_btn.render(rl.Rectangle(rect.x + pad, top + 2 * (btn_h + gap), width, btn_h))
     if self._message:
-      rl.draw_text_ex(body, self._message, rl.Vector2(rect.x + pad, top + 3 * (btn_h + gap)), 16 if compact else 24, 0, rl.WHITE)
+      rl.draw_text_ex(body, self._message, rl.Vector2(rect.x + pad, rect.y + rect.height - 28), 18, 0, rl.WHITE)
