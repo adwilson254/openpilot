@@ -119,34 +119,45 @@ class TailscaleLogin(Widget):
     rl.clear_background(rl.Color(18, 21, 19, 255))
     title = gui_app.font(FontWeight.BOLD)
     body = gui_app.font(FontWeight.NORMAL)
-    rl.draw_text_ex(title, "Sign in to Tailscale", rl.Vector2(rect.x + 36, rect.y + 24), 40, 0, rl.WHITE)
+    compact = rect.height < 400
+    pad = 16 if compact else 36
+    title_size = 26 if compact else 40
+    rl.draw_text_ex(title, "Sign in to Tailscale", rl.Vector2(rect.x + pad, rect.y + 10), title_size, 0, rl.WHITE)
 
-    mode_rect = rl.Rectangle(rect.x + 36, rect.y + 80, min(520, rect.width - 72), 64)
-    self._mode_btn.render(mode_rect)
+    btn_h = 36 if compact else 64
+    mode_y = rect.y + (42 if compact else 80)
+    self._mode_btn.render(rl.Rectangle(rect.x + pad, mode_y, rect.width - 2 * pad, btn_h))
 
     if self._manual:
-      self._render_manual(rect, body)
+      self._render_manual(rect, body, compact, pad, mode_y + btn_h + 8)
     else:
-      self._render_qr(rect, body)
+      self._render_qr(rect, body, compact, pad, mode_y + btn_h + 8)
 
-  def _render_qr(self, rect: rl.Rectangle, body) -> None:
-    rl.draw_text_ex(body, "Scan with your phone, then approve this comma.", rl.Vector2(rect.x + 36, rect.y + 160), 28, 0, rl.WHITE)
+  def _render_qr(self, rect: rl.Rectangle, body, compact: bool, pad: int, top: float) -> None:
+    qr_size = 118 if compact else min(rect.height - 220, rect.width * 0.42)
+    text_width = rect.width - qr_size - 3 * pad
+    hint = "Scan with your phone, then approve this comma."
+    rl.draw_text_ex(body, hint, rl.Vector2(rect.x + pad, top), 18 if compact else 28, 0, rl.WHITE)
+    if self._url:
+      shown = self._url if len(self._url) < 34 or not compact else self._url[:31] + "..."
+      rl.draw_text_ex(body, shown, rl.Vector2(rect.x + pad, top + (28 if compact else 48)), 16 if compact else 22, 0, rl.WHITE)
     if self._texture:
-      size = min(rect.height - 220, rect.width * 0.42)
-      qr = rl.Rectangle(rect.x + rect.width - size - 36, rect.y + 150, size, size)
+      qr = rl.Rectangle(rect.x + rect.width - qr_size - pad, top, qr_size, qr_size)
       source = rl.Rectangle(0, 0, self._texture.width, self._texture.height)
       rl.draw_texture_pro(self._texture, source, qr, rl.Vector2(0, 0), 0, rl.WHITE)
-    if self._url:
-      rl.draw_text_ex(body, self._url, rl.Vector2(rect.x + 36, rect.y + rect.height - 48), 22, 0, rl.WHITE)
 
-  def _render_manual(self, rect: rl.Rectangle, body) -> None:
-    rl.draw_text_ex(body, "Copy the control plane and token from your phone, then enter them here.",
-                    rl.Vector2(rect.x + 36, rect.y + 160), 26, 0, rl.WHITE)
-    width = min(640, rect.width - 72)
+  def _render_manual(self, rect: rl.Rectangle, body, compact: bool, pad: int, top: float) -> None:
+    if not compact:
+      rl.draw_text_ex(body, "Copy the control plane and token from your phone, then enter them here.",
+                      rl.Vector2(rect.x + pad, top), 26, 0, rl.WHITE)
+      top += 40
+    width = rect.width - 2 * pad
+    btn_h = 34 if compact else 64
+    gap = 6 if compact else 12
     self._server_btn.set_text(self._server or "Control plane")
-    self._token_btn.set_text("Token saved" if self._token else "Token")
-    self._server_btn.render(rl.Rectangle(rect.x + 36, rect.y + 210, width, 64))
-    self._token_btn.render(rl.Rectangle(rect.x + 36, rect.y + 286, width, 64))
-    self._connect_btn.render(rl.Rectangle(rect.x + 36, rect.y + 362, width, 64))
+    self._token_btn.set_text("Token entered" if self._token else "Token")
+    self._server_btn.render(rl.Rectangle(rect.x + pad, top, width, btn_h))
+    self._token_btn.render(rl.Rectangle(rect.x + pad, top + btn_h + gap, width, btn_h))
+    self._connect_btn.render(rl.Rectangle(rect.x + pad, top + 2 * (btn_h + gap), width, btn_h))
     if self._message:
-      rl.draw_text_ex(body, self._message, rl.Vector2(rect.x + 36, rect.y + 440), 24, 0, rl.WHITE)
+      rl.draw_text_ex(body, self._message, rl.Vector2(rect.x + pad, top + 3 * (btn_h + gap)), 16 if compact else 24, 0, rl.WHITE)
