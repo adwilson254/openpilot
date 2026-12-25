@@ -33,10 +33,10 @@ class TailscaleLogin(Widget):
     self._token = ""
     self._message = ""
     self._keyboard = Keyboard(min_text_size=1, password_mode=False)
-    self._mode_btn = Button("Control plane and token", self._toggle_mode)
-    self._server_btn = Button("Control plane", self._edit_server)
-    self._token_btn = Button("Token", self._edit_token)
-    self._connect_btn = Button("Connect", self._connect)
+    self._mode_btn = Button("Control plane and token", self._toggle_mode, font_size=22)
+    self._server_btn = Button("Control plane", self._edit_server, font_size=22)
+    self._token_btn = Button("Token", self._edit_token, font_size=22)
+    self._connect_btn = Button("Connect", self._connect, font_size=22)
 
   def tick(self) -> None:
     now = time.monotonic()
