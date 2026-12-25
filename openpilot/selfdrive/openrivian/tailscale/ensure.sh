@@ -18,6 +18,8 @@ SOCK=/run/tailscale/tailscaled.sock
 
 mkdir -p "$ROOT/state" "$ROOT/bin"
 chmod 700 "$ROOT/state"
+# Skipping Tailscale lasts until the next boot.
+rm -f "$ROOT/skipped"
 
 if [ ! -x "$ROOT/bin/tailscaled" ] || [ ! -x "$ROOT/bin/tailscale" ]; then
   tmp=$(mktemp -d "$ROOT/.install.XXXXXX")

@@ -13,9 +13,11 @@ from openpilot.system.ui.widgets import DialogResult, Widget
 from openpilot.system.ui.widgets.button import Button
 from openpilot.system.ui.widgets.keyboard import Keyboard
 from openpilot.system.ui.widgets.label import UnifiedLabel
+from openpilot.system.ui.widgets.slider import BigSlider
 
 ROOT = Path("/data/tailscale")
 LOGIN_SH = ROOT / "login.sh"
+SKIP_FILE = ROOT / "skipped"
 
 
 class TailscaleLogin(Widget):
@@ -30,14 +32,22 @@ class TailscaleLogin(Widget):
     self._last_poll = 0.0
     self._shown = False
     self._manual = False
+    self._skip_page = False
+    self._swipe_x: float | None = None
+    self._skip_slider = BigSlider(
+      "slide to\nskip tailscale",
+      gui_app.texture("icons_mici/setup/small_slider/slider_arrow.png", 64, 56),
+      confirm_callback=self._skip,
+    )
     self._server = ""
     self._token = ""
     self._message = ""
     self._keyboard = Keyboard(min_text_size=1, password_mode=False)
-    self._mode_btn = Button("Control plane and token", self._toggle_mode, font_size=22)
-    self._server_btn = Button("Control plane", self._edit_server, font_size=22)
-    self._token_btn = Button("Token", self._edit_token, font_size=22)
-    self._connect_btn = Button("Connect", self._connect, font_size=22)
+    self._mode_btn = Button("Enter server and key", self._toggle_mode, font_size=20)
+    self._server_btn = Button("Enter server URL", self._edit_server, font_size=20)
+    self._token_btn = Button("Enter auth key", self._edit_token, font_size=20)
+    self._connect_btn = Button("Connect with key", self._connect, font_size=20)
+    self._child(self._skip_slider)
     self._qr_label = UnifiedLabel("sign in to\ntailscale", font_size=48, font_weight=FontWeight.BOLD,
                                   text_color=rl.Color(255, 255, 255, int(255 * 0.9)), line_height=0.8)
     self._qr_hint = UnifiedLabel("scan with your phone", font_size=28, font_weight=FontWeight.NORMAL,
@@ -49,7 +59,8 @@ class TailscaleLogin(Widget):
       self._last_poll = now
       self._refresh()
 
-    needs_login = (not ui_state.started) and read_status().get("BackendState") != "Running" and LOGIN_SH.is_file()
+    needs_login = ((not ui_state.started) and read_status().get("BackendState") != "Running"
+                   and LOGIN_SH.is_file() and not SKIP_FILE.is_file())
     if needs_login and not self._shown:
       gui_app.push_widget(self)
       self._shown = True
@@ -69,10 +80,31 @@ class TailscaleLogin(Widget):
       # Comma four QR screens use the inverted texture: light modules on black.
       self._texture = make_texture(url, inverted=True)
 
+  def _skip(self) -> None:
+    try:
+      ROOT.mkdir(parents=True, exist_ok=True)
+      SKIP_FILE.write_text("1\n")
+    except OSError:
+      pass
+    self._skip_page = False
+
+  def _handle_mouse_event(self, mouse_event) -> None:
+    if mouse_event.left_pressed:
+      self._swipe_x = mouse_event.pos.x
+    elif mouse_event.left_released and self._swipe_x is not None:
+      dx = mouse_event.pos.x - self._swipe_x
+      self._swipe_x = None
+      if dx < -70 and not self._manual:
+        self._skip_page = True
+        self._skip_slider.reset()
+      elif dx > 70:
+        self._skip_page = False
+        self._manual = False
+
   def _toggle_mode(self) -> None:
     self._manual = not self._manual
     self._message = ""
-    self._mode_btn.set_text("Use QR login" if self._manual else "Control plane and token")
+    self._mode_btn.set_text("Back to QR code" if self._manual else "Enter server and key")
 
   def _edit_server(self) -> None:
     self._open_keyboard("Control plane URL", self._server, self._save_server, password=False)
@@ -124,19 +156,25 @@ class TailscaleLogin(Widget):
   def _render(self, rect: rl.Rectangle) -> None:
     # Match the comma four pairing screens: black field, inverted QR, label beside it.
     rl.draw_rectangle_rec(rect, rl.BLACK)
-    if self._manual:
+    if self._skip_page:
+      self._render_skip(rect)
+    elif self._manual:
       self._render_manual(rect)
     else:
       self._render_qr(rect)
 
   def _render_qr(self, rect: rl.Rectangle) -> None:
+    label_x = rect.x + 24
     if self._texture:
-      scale = rect.height / self._texture.height
-      pos = rl.Vector2(round(rect.x + 8), round(rect.y))
-      rl.draw_texture_ex(self._texture, pos, 0.0, scale, rl.WHITE)
-      label_x = rect.x + 8 + rect.height + 24
+      # Draw whole modules at one pixel size so the QR stays square.
+      modules = max(1, self._texture.height // 10)
+      pixel = max(2, int((rect.height - 24) // modules))
+      size = modules * pixel
+      scale = size / self._texture.height
+      qr_y = rect.y + (rect.height - size) / 2
+      rl.draw_texture_ex(self._texture, rl.Vector2(round(rect.x + 12), round(qr_y)), 0.0, scale, rl.WHITE)
+      label_x = rect.x + 12 + size + 20
     else:
-      label_x = rect.x + 24
       error_font = gui_app.font(FontWeight.BOLD)
       rl.draw_text_ex(error_font, "waiting for login QR", rl.Vector2(rect.x + 24, rect.y + rect.height / 2 - 16), 28, 0, rl.WHITE)
 
@@ -147,7 +185,19 @@ class TailscaleLogin(Widget):
     self._qr_hint.set_max_width(label_width)
     self._qr_hint.set_position(label_x, rect.y + 118)
     self._qr_hint.render()
-    self._mode_btn.render(rl.Rectangle(label_x, rect.y + rect.height - 48, max(160, label_width), 36))
+    self._mode_btn.render(rl.Rectangle(label_x, rect.y + rect.height - 78, max(160, label_width), 32))
+    swipe = gui_app.font(FontWeight.NORMAL)
+    rl.draw_text_ex(swipe, "swipe left to skip", rl.Vector2(label_x, rect.y + rect.height - 36), 18, 0, rl.Color(255, 255, 255, 140))
+
+  def _render_skip(self, rect: rl.Rectangle) -> None:
+    slider_w = min(520, rect.width - 16)
+    slider_h = min(180, rect.height - 16)
+    self._skip_slider.render(rl.Rectangle(
+      rect.x + (rect.width - slider_w) / 2,
+      rect.y + (rect.height - slider_h) / 2,
+      slider_w,
+      slider_h,
+    ))
 
   def _render_manual(self, rect: rl.Rectangle) -> None:
     body = gui_app.font(FontWeight.NORMAL)
@@ -157,8 +207,8 @@ class TailscaleLogin(Widget):
     width = rect.width - 2 * pad
     btn_h = 40
     gap = 8
-    self._server_btn.set_text(self._server or "Control plane")
-    self._token_btn.set_text("Token entered" if self._token else "Token")
+    self._server_btn.set_text("Server URL saved" if self._server else "Enter server URL")
+    self._token_btn.set_text("Auth key entered" if self._token else "Enter auth key")
     self._server_btn.render(rl.Rectangle(rect.x + pad, top, width, btn_h))
     self._token_btn.render(rl.Rectangle(rect.x + pad, top + btn_h + gap, width, btn_h))
     self._connect_btn.render(rl.Rectangle(rect.x + pad, top + 2 * (btn_h + gap), width, btn_h))
