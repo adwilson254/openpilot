@@ -16,6 +16,8 @@ openpilot/sunnypilot/modeld_v2/models/*.pkl filter=lfs diff=lfs merge=lfs -text
 # NOTE: this path must track the nested openpilot/ layout -- when upstream moved the tree, this rule
 # stopped matching, *.png swallowed the logo back into LFS, and both prebuilt builds failed.
 openpilot/selfdrive/assets/images/ap_logo.png -filter -diff -merge
+# Same reason as ap_logo.png: this fork cannot upload new objects to sunnypilot's LFS.
+openpilot/selfdrive/assets/images/openrivian_logo.png -filter -diff -merge
 *.npz filter=lfs diff=lfs merge=lfs -text
 
 openpilot/selfdrive/car/tests/test_models_segs.txt filter=lfs diff=lfs merge=lfs -text
