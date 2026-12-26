@@ -6,7 +6,7 @@ name: Sync dev-clean and build dev
 #
 # This workflow keeps dev-clean on dev-src while preserving this fork's
 # workflow and README. It then rebuilds dev from dev-clean by merging the
-# x-* feature branches in order: x-branding, then x-tailscale.
+# x-* feature branches in order: x-branding, then x-tailscale, then x-mqtt.
 #
 # Schedule runs only from the default branch, dev. This file has to live there.
 
@@ -19,6 +19,7 @@ on:
       - dev-clean
       - x-branding
       - x-tailscale
+      - x-mqtt
 
 jobs:
   sync_and_build:
@@ -73,10 +74,10 @@ jobs:
         if: steps.sync.outputs.synced == 'true' || github.event_name == 'push'
         run: |
           set -euo pipefail
-          git fetch origin dev-clean x-branding x-tailscale
+          git fetch origin dev-clean x-branding x-tailscale x-mqtt
           git checkout -B dev origin/dev-clean
-          # Branding lands first, then Tailscale.
-          FEATURE_BRANCHES=(x-branding x-tailscale)
+          # Branding lands first, then Tailscale, then MQTT.
+          FEATURE_BRANCHES=(x-branding x-tailscale x-mqtt)
           for branch in "${FEATURE_BRANCHES[@]}"; do
             echo "Merging origin/$branch into dev"
             if ! git merge --no-edit "origin/$branch"; then
@@ -86,4 +87,4 @@ jobs:
             fi
           done
           git push --no-verify --force origin HEAD:dev
-          echo "dev rebuilt from dev-clean, x-branding, and x-tailscale"
+          echo "dev rebuilt from dev-clean, x-branding, x-tailscale, and x-mqtt"
