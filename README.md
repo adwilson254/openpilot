@@ -7,7 +7,7 @@ This fork adds Rivian companion software on top of AdventurePilot. `dev` is not 
 ## Branch topology
 
 - `dev-clean`: AdventurePilot `dev-src`, the source branch behind the installable AdventurePilot `dev` prebuilt, plus this fork's sync workflow and this README. Feature commits do not land here. The nightly workflow reapplies this overlay when `dev-src` moves.
-- `x-*`: Feature branches, each cut from the current `dev-clean`. The `x-` prefix sorts them after the main branches and immediately before the archived `z-*` branches. Merge order is `x-branding`, then `x-tailscale`.
+- `x-*`: Feature branches, each cut from the current `dev-clean`. The `x-` prefix sorts them after the main branches and immediately before the archived `z-*` branches. Merge order is `x-branding`, then `x-tailscale`, then `x-mqtt`.
 - `dev`: The branch for the comma. GitHub Actions rebuilds it from `dev-clean`, then merges the `x-*` branches in that order.
 - `z-*`: Archived fork branches. They stay available and sort last in the branch switcher. They are not the development base.
 
@@ -16,8 +16,9 @@ AdventurePilot `dev` is an orphan prebuilt. This fork tracks `dev-src`, the same
 ## Current status
 
 - `x-branding`: OpenRivian logo on the startup spinner. This is the first feature merged into `dev`.
-- `x-tailscale`: Tailscale installed under `/data/tailscale`, with a QR login on the comma screen. This merges after branding.
-- Still archived, not yet ported: dashboard, MQTT, web HUD, CAN debug tools, and crawl.
+- `x-tailscale`: Tailscale installed under `/data/tailscale`, with a QR login on the comma screen. A second mode accepts a control plane URL and auth token, for Tailscale or Headscale. This merges after branding.
+- `x-mqtt`: Local MQTT broker and a publisher that republishes decoded openpilot messages. The broker listens on localhost and on the Tailscale address. This merges after Tailscale.
+- Still archived, not yet ported: dashboard, web HUD, CAN debug tools, and crawl.
 
 JetLink comes from AdventurePilot `dev-src` (JetLink 0.11.1). The older fork JetLink 0.9 port is archived and is not being carried forward.
 
