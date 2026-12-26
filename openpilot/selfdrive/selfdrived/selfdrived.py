@@ -163,7 +163,7 @@ class SelfdriveD:
 
     # webrtcd and stream_encoderd only feed a viewer (opview, livestream): one of them dying must not
     # take control away from the driver (route 000000e6: a webrtcd crash raised processNotRunning)
-    self.ignored_processes = {'mapd', 'webrtcd', 'stream_encoderd', jetlink_adapter.OWNER}
+    self.ignored_processes = {'mapd', 'webrtcd', 'stream_encoderd', jetlink_adapter.OWNER, 'mqttd', 'cereal2mqtt'}
 
     # Determine startup event
     is_remote = build_metadata.openpilot.comma_remote or build_metadata.openpilot.sunnypilot_remote
