@@ -1,8 +1,9 @@
 import ast
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from openpilot.selfdrive.openrivian import cereal2mqtt, mqttd
+from openpilot.selfdrive.openrivian import cereal2mqtt, mqtt_target
 from openpilot.selfdrive.openrivian.process_gating import openrivian_enabled, service_enabled
 
 OPENRIVIAN = Path(__file__).resolve().parents[1]
@@ -17,6 +18,9 @@ class FakeParams:
 
   def put_bool(self, key, val):
     self.values[key] = bool(val)
+
+  def get(self, key):
+    return self.values.get(key)
 
 
 class FakeClient:
@@ -40,31 +44,31 @@ def test_other_brands_stay_off_until_opt_in():
   assert openrivian_enabled(True, params, SimpleNamespace(brand="toyota"))
 
 
-def test_service_disable_flag_stops_only_that_daemon():
-  params = FakeParams({"OpenRivianEnabled": True, "OpenRivianBrokerDisabled": True})
+def test_service_disable_flag_stops_the_publisher():
+  params = FakeParams({"OpenRivianEnabled": True, "OpenRivianTelemetryDisabled": True})
   car = SimpleNamespace(brand="toyota")
-  assert not service_enabled("mqttd")(True, params, car)
-  assert service_enabled("cereal2mqtt")(True, params, car)
+  assert not service_enabled("cereal2mqtt")(True, params, car)
 
 
-def test_broker_listens_on_localhost_and_tailscale_only():
-  listeners = mqttd.broker_listeners("100.64.0.8")
-  binds = {item["bind"] for item in listeners.values()}
-  assert binds == {"127.0.0.1:1883", "100.64.0.8:1883"}
-  assert "0.0.0.0:1883" not in binds
+def test_default_broker_is_the_evplay_tailscale_peer():
+  status = {
+    "Peer": {
+      "node": {"HostName": "EVPlay", "DNSName": "evplay.tailc05ed.ts.net.", "TailscaleIPs": ["100.96.123.103"]},
+    },
+  }
 
-
-def test_broker_stays_on_localhost_without_tailscale():
-  listeners = mqttd.broker_listeners(None)
-  assert listeners["default"]["bind"] == "127.0.0.1:1883"
-  assert [item["bind"] for item in listeners.values()] == ["127.0.0.1:1883"]
-
-
-def test_tailscale_address_parser():
   def run(*_args, **_kwargs):
-    return SimpleNamespace(returncode=0, stdout="7: tailscale0    inet 100.96.123.103/32 scope global tailscale0\n")
+    return SimpleNamespace(returncode=0, stdout=json.dumps(status))
 
-  assert mqttd.tailscale_ipv4(run) == "100.96.123.103"
+  params = FakeParams()
+  assert mqtt_target.broker_target(params, run=run) == ("100.96.123.103", 1883)
+
+
+def test_configured_broker_host_overrides_the_tailscale_lookup():
+  params = FakeParams()
+  params.values["OpenRivianMqttHost"] = "garage-broker"
+  params.values["OpenRivianMqttPort"] = "1884"
+  assert mqtt_target.broker_target(params, run=lambda *_a, **_k: None) == ("garage-broker", 1884)
 
 
 def test_publish_state_emits_gear_and_speed():
@@ -102,7 +106,7 @@ def test_on_change_topic_waits_for_a_new_value():
 
 
 def test_mqtt_daemons_nice_only_inside_main():
-  for name in ("mqttd.py", "cereal2mqtt.py"):
+  for name in ("cereal2mqtt.py",):
     tree = ast.parse((OPENRIVIAN / name).read_text())
     for node in tree.body:
       if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):

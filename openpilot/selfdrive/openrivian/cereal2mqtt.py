@@ -1,11 +1,18 @@
-"""Publish already-decoded openpilot messages to the local MQTT broker.
+"""Publish already-decoded openpilot messages to the EV Play MQTT broker.
 
 This reads cereal services. It does not subscribe to the raw CAN socket.
+The paho-mqtt client is vendored in openpilot/third_party/paho_mqtt.
 """
 import json
 import logging
 import os
+import sys
 import time
+from pathlib import Path
+
+_PAHO_ROOT = Path(__file__).resolve().parents[2] / "third_party" / "paho_mqtt"
+if str(_PAHO_ROOT) not in sys.path:
+  sys.path.insert(0, str(_PAHO_ROOT))
 
 try:
   import paho.mqtt.client as mqtt
@@ -13,9 +20,7 @@ except ImportError:
   mqtt = None
 
 import openpilot.cereal.messaging as messaging
-
-MQTT_HOST = "127.0.0.1"
-MQTT_PORT = 1883
+from openpilot.selfdrive.openrivian.mqtt_target import broker_target
 
 # The loop ticks at BASE_TICK_HZ. Each topic then keeps its own rate.
 # Motion stays at 20 Hz. Location stays at 10 Hz. Other numbers go out at 2 Hz.
@@ -265,19 +270,23 @@ def main() -> None:
   logger.info("starting cereal to MQTT bridge")
 
   if mqtt is None:
-    _idle_forever("paho-mqtt is not installed")
+    _idle_forever("vendored paho-mqtt failed to import")
 
   client = build_client()
   client.on_connect = on_connect
   client.will_set(ALIVE_TOPIC, json.dumps({"value": False}), retain=True)
 
+  from openpilot.common.params import Params
+  params = Params()
   connected = False
   while not connected:
+    host, port = broker_target(params)
     try:
-      client.connect(MQTT_HOST, MQTT_PORT, 60)
+      client.connect(host, port, 60)
       connected = True
-    except ConnectionRefusedError:
-      logger.info("MQTT broker not ready, retrying")
+      logger.info("connected to MQTT broker %s:%s", host, port)
+    except OSError:
+      logger.info("MQTT broker %s:%s not ready, retrying", host, port)
       time.sleep(2)
 
   client.loop_start()

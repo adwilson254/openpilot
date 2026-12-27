@@ -4,7 +4,6 @@ Kept free of cereal and broker imports so the gates can be tested on their own.
 """
 
 SERVICE_DISABLE_KEYS = {
-  "mqttd": "OpenRivianBrokerDisabled",
   "cereal2mqtt": "OpenRivianTelemetryDisabled",
 }
 

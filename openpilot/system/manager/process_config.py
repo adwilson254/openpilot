@@ -195,9 +195,8 @@ procs += [
 
   PythonProcess("gps_fuser", "openpilot.sunnypilot.selfdrive.locationd.gps_fuser", only_onroad),
 
-  # OpenRivian MQTT. These republish decoded cereal messages and must not
-  # block engagement if they stop. selfdrived ignores both process names.
-  PythonProcess("mqttd", "openpilot.selfdrive.openrivian.mqttd", service_enabled("mqttd")),
+  # OpenRivian MQTT publisher. The broker runs on EV Play. selfdrived ignores
+  # this process so a telemetry stop cannot block engagement.
   PythonProcess("cereal2mqtt", "openpilot.selfdrive.openrivian.cereal2mqtt", service_enabled("cereal2mqtt")),
 ]
 
