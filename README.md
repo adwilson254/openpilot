@@ -17,7 +17,7 @@ AdventurePilot `dev` is an orphan prebuilt. This fork tracks `dev-src`, the same
 
 - `x-branding`: OpenRivian logo on the startup spinner. This is the first feature merged into `dev`.
 - `x-tailscale`: Tailscale installed under `/data/tailscale`, with a QR login on the comma screen. A second mode accepts a control plane URL and auth token, for Tailscale or Headscale. This merges after branding.
-- `x-mqtt`: Local MQTT broker and a publisher that republishes decoded openpilot messages. The broker listens on localhost and on the Tailscale address. This merges after Tailscale.
+- `x-mqtt`: Publishes decoded openpilot messages to the MQTT broker on EV Play, port 1883. The paho client is included in the repo. By default the comma looks up the Tailscale device named `EVPlay`. Set `OpenRivianMqttHost` to use a different broker address, and `OpenRivianMqttPort` if the port is not 1883. This merges after Tailscale.
 - Still archived, not yet ported: dashboard, web HUD, CAN debug tools, and crawl.
 
 JetLink comes from AdventurePilot `dev-src` (JetLink 0.11.1). The older fork JetLink 0.9 port is archived and is not being carried forward.
