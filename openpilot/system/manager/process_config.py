@@ -197,7 +197,7 @@ procs += [
 
   # OpenRivian MQTT publisher. The broker runs on EV Play. selfdrived ignores
   # this process so a telemetry stop cannot block engagement.
-  PythonProcess("cereal2mqtt", "openpilot.selfdrive.openrivian.cereal2mqtt", service_enabled("cereal2mqtt")),
+  RestartingPythonProcess("cereal2mqtt", "openpilot.selfdrive.openrivian.cereal2mqtt", service_enabled("cereal2mqtt")),
 ]
 
 if os.path.exists("../../sunnypilot/sunnylink/uploader.py"):

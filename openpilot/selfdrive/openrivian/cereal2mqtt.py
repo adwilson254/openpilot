@@ -201,12 +201,15 @@ def publish_state(client, sm) -> None:
     publish_safely(client, "openrivian/adas/personality", _enum_name(ss.personality))
 
   if sm.updated.get("radarState"):
-    rs = sm["radarState"]
-    if rs.leadOne.status:
-      publish_safely(client, "openrivian/adas/radar/lead_one_d_rel", rs.leadOne.dRel)
-      publish_safely(client, "openrivian/adas/radar/lead_one_v_rel", rs.leadOne.vRel)
-    else:
-      publish_safely(client, "openrivian/adas/radar/lead_one_d_rel", -1)
+    try:
+      rs = sm["radarState"]
+      if rs.leadOne.present:
+        publish_safely(client, "openrivian/adas/radar/lead_one_d_rel", rs.leadOne.dRel)
+        publish_safely(client, "openrivian/adas/radar/lead_one_v_rel", rs.leadOne.vRel)
+      else:
+        publish_safely(client, "openrivian/adas/radar/lead_one_d_rel", -1)
+    except Exception as e:
+      logger.debug("radarState decode failed: %s", e)
 
   if sm.updated.get("managerState"):
     for proc in sm["managerState"].processes:

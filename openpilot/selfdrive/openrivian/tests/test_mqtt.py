@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+from openpilot.cereal import log
 from openpilot.selfdrive.openrivian import cereal2mqtt, mqtt_target
 from openpilot.selfdrive.openrivian.process_gating import openrivian_enabled, service_enabled
 
@@ -103,6 +104,77 @@ def test_on_change_topic_waits_for_a_new_value():
   cereal2mqtt.publish_safely(client, "openrivian/vehicle/powertrain/gear", "drive")
   gears = [payload for topic, payload, _retain in client.published if topic.endswith("/gear")]
   assert gears == ['{"value": "park"}', '{"value": "drive"}']
+
+
+def _radar_state_reader(present, d_rel=0.0, v_rel=0.0):
+  ev = log.Event.new_message()
+  rs = ev.init("radarState")
+  rs.leadOne.present = present
+  rs.leadOne.dRel = d_rel
+  rs.leadOne.vRel = v_rel
+  return ev.as_reader().radarState
+
+
+class RadarSub:
+  def __init__(self, radar_state):
+    self.updated = {"radarState": True}
+    self.radar_state = radar_state
+
+  def __getitem__(self, key):
+    assert key == "radarState"
+    return self.radar_state
+
+
+def test_publish_state_reads_real_radar_lead_present():
+  cereal2mqtt._pub_state.clear()
+  client = FakeClient()
+  radar_state = _radar_state_reader(True, d_rel=42.5, v_rel=-3.25)
+  assert radar_state.leadOne.present is True
+  assert not hasattr(radar_state.leadOne, "status")
+
+  cereal2mqtt.publish_state(client, RadarSub(radar_state))
+  topics = {topic: payload for topic, payload, _retain in client.published}
+  assert '"value": 42.5' in topics["openrivian/adas/radar/lead_one_d_rel"]
+  assert '"value": -3.25' in topics["openrivian/adas/radar/lead_one_v_rel"]
+
+
+def test_publish_state_reads_real_radar_lead_absent():
+  cereal2mqtt._pub_state.clear()
+  client = FakeClient()
+  radar_state = _radar_state_reader(False, d_rel=42.5, v_rel=-3.25)
+  assert radar_state.leadOne.present is False
+
+  cereal2mqtt.publish_state(client, RadarSub(radar_state))
+  topics = {topic: payload for topic, payload, _retain in client.published}
+  assert '"value": -1' in topics["openrivian/adas/radar/lead_one_d_rel"]
+  assert "openrivian/adas/radar/lead_one_v_rel" not in topics
+
+
+def test_radar_decode_error_does_not_stop_publish_state():
+  cereal2mqtt._pub_state.clear()
+  client = FakeClient()
+
+  class BrokenRadar:
+    @property
+    def leadOne(self):
+      raise AttributeError("struct has no such member; name = status")
+
+  cereal2mqtt.publish_state(client, RadarSub(BrokenRadar()))
+  assert client.published == []
+
+
+def test_cereal2mqtt_restarts_after_a_crash():
+  tree = ast.parse((OPENRIVIAN.parents[1] / "system" / "manager" / "process_config.py").read_text())
+  found = False
+  for node in ast.walk(tree):
+    if not isinstance(node, ast.Call):
+      continue
+    if not isinstance(node.func, ast.Name) or node.func.id != "RestartingPythonProcess":
+      continue
+    if node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value == "cereal2mqtt":
+      found = True
+      break
+  assert found
 
 
 def test_mqtt_daemons_nice_only_inside_main():
