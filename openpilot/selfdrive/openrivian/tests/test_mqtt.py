@@ -227,7 +227,8 @@ def _bridge(values=None):
 
 
 def test_connect_publishes_fork_param_names():
-  bridge, _params = _bridge()
+  bridge, params = _bridge()
+  params.values.pop("IsMetric", None)
   client = FakeClient()
   bridge.on_connect(client)
   topics = {topic: payload for topic, payload, _retain in client.published}
@@ -239,6 +240,7 @@ def test_connect_publishes_fork_param_names():
   assert '"value": "0.6"' in topics["openrivian/comma/params/LaneCenteringGain"]
   assert "openrivian/comma/params/MadsEnabled" not in topics
   assert "openrivian/comma/params/ExperimentalMode" not in topics
+  assert '"value": "0"' in topics["openrivian/comma/params/IsMetric"]
   assert all(retain for topic, _payload, retain in client.published if topic.startswith("openrivian/comma/params/"))
 
 

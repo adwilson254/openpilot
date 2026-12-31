@@ -229,6 +229,9 @@ class ParamsBridge:
       except Exception as e:
         logger.debug("param read failed for %s: %s", key, e)
         continue
+      # Some bool settings have no stored default. The settings UI treats those as off.
+      if text is None and self.enabled[key]["kind"] == BOOL:
+        text = "0"
       if text is None:
         continue
       client.publish(PARAM_TOPIC_PREFIX + key, json.dumps({"value": text}), retain=True)
