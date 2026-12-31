@@ -11,14 +11,9 @@ from openpilot.selfdrive.openrivian.process_gating import openrivian_enabled, se
 OPENRIVIAN = Path(__file__).resolve().parents[1]
 
 
-KNOWN_PARAMS = {
-  "LongitudinalPersonality",
-  "Mads",
-  "AutoLaneChangeTimer",
-  "DisengageOnAccelerator",
-  "QuietMode",
-  "SpeedLimitPolicy",
-  "SpeedLimitValueOffset",
+from openpilot.selfdrive.openrivian.params_bridge import ALLOWLIST
+
+KNOWN_PARAMS = set(ALLOWLIST) | {
   "OpenRivianEnabled",
   "OpenRivianTelemetryDisabled",
   "OpenRivianMqttHost",
@@ -217,71 +212,69 @@ def test_cereal2mqtt_restarts_after_a_crash():
 
 
 def _bridge(values=None):
-  params = FakeParams(values or {
+  defaults = {key: (False if spec["kind"] == "bool" else 0) for key, spec in ALLOWLIST.items()}
+  defaults.update({
     "LongitudinalPersonality": 1,
     "Mads": True,
     "AutoLaneChangeTimer": 2,
-    "DisengageOnAccelerator": False,
-    "QuietMode": False,
     "SpeedLimitPolicy": 3,
-    "SpeedLimitValueOffset": 0,
+    "LaneCenteringGain": 0.6,
   })
+  if values:
+    defaults.update(values)
+  params = FakeParams(defaults)
   return ParamsBridge(params), params
 
 
-def test_connect_publishes_allowlisted_params_under_mqtt_names():
+def test_connect_publishes_fork_param_names():
   bridge, _params = _bridge()
   client = FakeClient()
   bridge.on_connect(client)
   topics = {topic: payload for topic, payload, _retain in client.published}
   assert client.subscribed == ["openrivian/comma/set_param", "openrivian/comma/sync_params"]
   assert '"value": "1"' in topics["openrivian/comma/params/LongitudinalPersonality"]
-  assert '"value": "1"' in topics["openrivian/comma/params/MadsEnabled"]
+  assert '"value": "1"' in topics["openrivian/comma/params/Mads"]
   assert '"value": "2"' in topics["openrivian/comma/params/AutoLaneChangeTimer"]
-  assert '"value": "3"' in topics["openrivian/comma/params/SpeedLimitControlPolicy"]
+  assert '"value": "3"' in topics["openrivian/comma/params/SpeedLimitPolicy"]
+  assert '"value": "0.6"' in topics["openrivian/comma/params/LaneCenteringGain"]
+  assert "openrivian/comma/params/MadsEnabled" not in topics
   assert "openrivian/comma/params/ExperimentalMode" not in topics
   assert all(retain for topic, _payload, retain in client.published if topic.startswith("openrivian/comma/params/"))
 
 
-def test_alias_write_updates_the_fork_param():
+def test_real_param_write_updates_that_key():
   bridge, params = _bridge()
   client = FakeClient()
-  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "MadsEnabled", "value": "0"}'))
+  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "Mads", "value": "0"}'))
+  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "QuietMode", "value": "1"}'))
+  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "SpeedLimitPolicy", "value": "4"}'))
+  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "LaneCenteringGain", "value": "0.5"}'))
   assert params.values["Mads"] is False
-  payloads = [payload for _topic, payload, _retain in client.published]
-  assert '{"value": "Set MadsEnabled=0"}' in payloads
-  assert any(topic == "openrivian/comma/params/MadsEnabled" and '"value": "0"' in payload for topic, payload, _retain in client.published)
-
-
-def test_quiet_drive_and_speed_policy_aliases_write_fork_keys():
-  bridge, params = _bridge()
-  client = FakeClient()
-  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "QuietDrive", "value": "1"}'))
-  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "SpeedLimitControlPolicy", "value": "4"}'))
-  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "AutoLaneChangeTimer", "value": "5"}'))
-  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "SpeedLimitValueOffset", "value": "-30"}'))
   assert params.values["QuietMode"] is True
   assert params.values["SpeedLimitPolicy"] == 4
-  assert params.values["AutoLaneChangeTimer"] == 5
-  assert params.values["SpeedLimitValueOffset"] == -30
+  assert params.values["LaneCenteringGain"] == 0.5
+  payloads = [payload for _topic, payload, _retain in client.published]
+  assert '{"value": "Set Mads=0"}' in payloads
 
 
-def test_unknown_missing_and_invalid_writes_are_rejected():
+def test_unknown_alias_and_invalid_writes_are_rejected():
   bridge, params = _bridge()
   client = FakeClient()
   before = dict(params.values)
   bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "IsOnroad", "value": "0"}'))
+  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "MadsEnabled", "value": "0"}'))
   bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "ExperimentalMode", "value": "1"}'))
   bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "LongitudinalPersonality", "value": "9"}'))
-  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "MadsEnabled", "value": "yes"}'))
+  bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", '{"key": "SshEnabled", "value": "1"}'))
   bridge.on_message(client, None, FakeMsg("openrivian/comma/set_param", "not-json"))
   assert params.values == before
   acks = [payload for topic, payload, _retain in client.published if topic == "openrivian/comma/param_ack"]
   assert acks == [
     '{"value": "Rejected: IsOnroad"}',
-    '{"value": "Rejected: ExperimentalMode is not a param on this fork"}',
+    '{"value": "Rejected: MadsEnabled"}',
+    '{"value": "Rejected: ExperimentalMode"}',
     '{"value": "Rejected: invalid LongitudinalPersonality"}',
-    '{"value": "Rejected: invalid MadsEnabled"}',
+    '{"value": "Rejected: SshEnabled"}',
     '{"value": "Rejected: bad JSON"}',
   ]
 
@@ -291,7 +284,7 @@ def test_sync_republishes_params():
   client = FakeClient()
   bridge.on_message(client, None, FakeMsg("openrivian/comma/sync_params", '{"action": "sync"}'))
   topics = [topic for topic, _payload, _retain in client.published]
-  assert "openrivian/comma/params/QuietDrive" in topics
+  assert "openrivian/comma/params/QuietMode" in topics
   assert '{"value": "Synced"}' in [payload for topic, payload, _retain in client.published if topic == "openrivian/comma/param_ack"]
 
 
