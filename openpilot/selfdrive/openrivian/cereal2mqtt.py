@@ -21,6 +21,7 @@ except ImportError:
 
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.openrivian.mqtt_target import broker_target
+from openpilot.selfdrive.openrivian.params_bridge import ParamsBridge
 
 # The loop ticks at BASE_TICK_HZ. Each topic then keeps its own rate.
 # Motion stays at 20 Hz. Location stays at 10 Hz. Other numbers go out at 2 Hz.
@@ -136,14 +137,28 @@ def publish_safely(client, topic, payload) -> None:
 
 
 def on_connect(client, userdata, flags, rc) -> None:
-  del userdata, flags
+  del flags
   if rc == 0:
     try:
       client.publish(ALIVE_TOPIC, json.dumps({"value": True}), retain=True)
     except Exception as e:
       logger.debug("alive publish failed: %s", e)
+    if userdata is not None:
+      try:
+        userdata.on_connect(client)
+      except Exception as e:
+        logger.debug("param publish failed: %s", e)
   else:
     logger.error("MQTT connect failed: %s", rc)
+
+
+def on_message(client, userdata, msg) -> None:
+  if userdata is None:
+    return
+  try:
+    userdata.on_message(client, userdata, msg)
+  except Exception as e:
+    logger.debug("param message failed: %s", e)
 
 
 def build_client():
@@ -275,12 +290,15 @@ def main() -> None:
   if mqtt is None:
     _idle_forever("vendored paho-mqtt failed to import")
 
-  client = build_client()
-  client.on_connect = on_connect
-  client.will_set(ALIVE_TOPIC, json.dumps({"value": False}), retain=True)
-
   from openpilot.common.params import Params
   params = Params()
+  bridge = ParamsBridge(params)
+
+  client = build_client()
+  client.user_data_set(bridge)
+  client.on_connect = on_connect
+  client.on_message = on_message
+  client.will_set(ALIVE_TOPIC, json.dumps({"value": False}), retain=True)
   connected = False
   while not connected:
     host, port = broker_target(params)
