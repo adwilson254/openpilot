@@ -14,6 +14,7 @@ from openpilot.sunnypilot.mapd.mapd_manager import MAPD_PATH
 
 from openpilot.sunnypilot.models.helpers import get_active_model_runner
 from openpilot.sunnypilot.sunnylink.utils import sunnylink_need_register, sunnylink_ready, use_sunnylink_uploader
+from openpilot.selfdrive.openrivian.process_gating import service_enabled
 
 WEBCAM = os.getenv("USE_WEBCAM") is not None
 
@@ -193,6 +194,10 @@ procs += [
   PythonProcess("mapd_manager", "openpilot.sunnypilot.mapd.mapd_manager", always_run),
 
   PythonProcess("gps_fuser", "openpilot.sunnypilot.selfdrive.locationd.gps_fuser", only_onroad),
+
+  # OpenRivian MQTT publisher. The broker runs on EV Play. selfdrived ignores
+  # this process so a telemetry stop cannot block engagement.
+  RestartingPythonProcess("cereal2mqtt", "openpilot.selfdrive.openrivian.cereal2mqtt", service_enabled("cereal2mqtt")),
 ]
 
 if os.path.exists("../../sunnypilot/sunnylink/uploader.py"):
